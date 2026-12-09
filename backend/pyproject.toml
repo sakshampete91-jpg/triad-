@@ -1,0 +1,57 @@
+[project]
+name = "triad-backend"
+version = "1.0.0"
+description = "TRIAD — AI Event Planning Command Center Backend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.135.0,<1.0.0",
+    "google-genai>=3.8.0,<4.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "pydantic-settings>=2.8.0,<3.0.0",
+    "tzdata>=2025.1",
+    "uvicorn[standard]>=0.35.0,<1.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0,<1.0.0",
+    "mypy>=1.15.0,<3.0.0",
+    "pytest>=8.3.0,<10.0.0",
+    "pytest-asyncio>=0.26.0,<2.0.0",
+    "pytest-cov>=6.0.0,<8.0.0",
+    "ruff>=0.11.0,<1.0.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "B", "UP", "S", "ASYNC", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "."
+files = ["app", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
