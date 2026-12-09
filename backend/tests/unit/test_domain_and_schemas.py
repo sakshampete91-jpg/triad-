@@ -35,10 +35,13 @@ def test_brief_validation_and_injection_sanitization() -> None:
         make_sample_brief(timezone="Mars/Olympus")
 
     with pytest.raises(ValidationError):
+        make_sample_brief(event_date=date(2020, 1, 1))
+
+    with pytest.raises(ValidationError):
         EventBriefRequest.model_validate(
             {
                 "event_type": "Summit",
-                "event_date": "2026-11-20",
+                "event_date": make_sample_brief().event_date.isoformat(),
                 "total_budget_inr": 50000,
                 "guest_count": 20,
                 "unexpected_extra": "blocked",

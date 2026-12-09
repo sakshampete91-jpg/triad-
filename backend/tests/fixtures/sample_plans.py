@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from app.schemas.planning import (
     DevilsAdvocateReview,
@@ -14,10 +14,14 @@ from app.schemas.planning import (
 )
 
 
+def default_future_event_date() -> date:
+    return date.today() + timedelta(days=21)
+
+
 def make_sample_brief(**overrides: object) -> EventBriefRequest:
     base: dict[str, object] = {
         "event_type": "Annual Product Summit",
-        "event_date": date(2026, 11, 20),
+        "event_date": default_future_event_date(),
         "total_budget_inr": 500000.0,
         "guest_count": 150,
         "duration_hours": 6.0,
@@ -85,7 +89,8 @@ def make_mastermind_plan() -> MastermindPlan:
     )
 
 
-def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> WorkhorseDraft:
+def make_valid_workhorse_draft(event_date: date | None = None) -> WorkhorseDraft:
+    target_date = event_date or default_future_event_date()
     return WorkhorseDraft(
         schedule=[
             WorkhorseScheduleItem(
@@ -186,7 +191,7 @@ def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> Workhor
                 description="Lock hall access from 07:30 to 14:30 IST with deposit receipt.",
                 priority="high",
                 assigned_role="Venue Lead",
-                due_date=date(2026, 11, 5),
+                due_date=target_date - timedelta(days=14),
                 stage="before_event",
                 dependencies=[],
             ),
@@ -196,7 +201,7 @@ def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> Workhor
                 description="Send confirmed vegetarian/vegan meal split for 150 guests.",
                 priority="high",
                 assigned_role="Hospitality Lead",
-                due_date=date(2026, 11, 15),
+                due_date=target_date - timedelta(days=5),
                 stage="before_event",
                 dependencies=["CHK-1"],
             ),
@@ -206,7 +211,7 @@ def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> Workhor
                 description="Test offline check-in fallback before doors open at 09:00.",
                 priority="high",
                 assigned_role="Operations Lead",
-                due_date=event_date,
+                due_date=target_date,
                 stage="event_day",
                 dependencies=["CHK-1"],
             ),
@@ -216,7 +221,7 @@ def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> Workhor
                 description="Match final receipts against budget ledger and export wrap-up notes.",
                 priority="medium",
                 assigned_role="Operations Lead",
-                due_date=date(2026, 11, 22),
+                due_date=target_date + timedelta(days=2),
                 stage="after_event",
                 dependencies=["CHK-3"],
             ),
@@ -224,7 +229,7 @@ def make_valid_workhorse_draft(event_date: date = date(2026, 11, 20)) -> Workhor
     )
 
 
-def make_flawed_workhorse_draft(event_date: date = date(2026, 11, 20)) -> WorkhorseDraft:
+def make_flawed_workhorse_draft(event_date: date | None = None) -> WorkhorseDraft:
     """Draft with an intentional overlap so deterministic validator + Devil's Advocate reject it."""
     valid = make_valid_workhorse_draft(event_date)
     flawed_schedule = list(valid.schedule)

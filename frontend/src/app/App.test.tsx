@@ -187,7 +187,7 @@ describe('TRIAD Frontend', () => {
     vi.restoreAllMocks();
   });
 
-  it('validates invalid user input before calling API', async () => {
+  it('validates invalid user input including past dates before calling API', async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     render(<App />);
@@ -195,10 +195,46 @@ describe('TRIAD Frontend', () => {
     const eventTypeInput = screen.getByLabelText(/Event Type/i);
     await user.clear(eventTypeInput);
     await user.type(eventTypeInput, 'X');
+    const dateInput = screen.getByLabelText(/Event Date/i);
+    await user.clear(dateInput);
+    await user.type(dateInput, '2020-01-01');
     await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
 
     expect(await screen.findByText(/at least 2 characters/i)).toBeInTheDocument();
+    expect(await screen.findByText(/cannot be in the past/i)).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('settles active agent card from running to failed when run.failed arrives', async () => {
+    const user = userEvent.setup();
+    const events: StreamEventPayload[] = [
+      {
+        event: 'agent.started',
+        run_id: 'run-fail-1',
+        state: 'PLANNING',
+        cycle: 0,
+        agent: 'mastermind',
+        summary: 'Mastermind is breaking down tasks.',
+        data: null,
+      },
+      {
+        event: 'run.failed',
+        run_id: 'run-fail-1',
+        state: 'FAILED',
+        cycle: 0,
+        agent: null,
+        summary: 'Gemini service rejected request.',
+        data: null,
+      },
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(makeSseResponse(events));
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
+
+    expect(await screen.findByText(/Planning Workflow Error/i)).toBeInTheDocument();
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
   });
 
   it('streams agent progress and renders schedule, budget, interactive checklist, and review', async () => {

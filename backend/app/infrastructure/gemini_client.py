@@ -75,7 +75,7 @@ class GeminiStructuredClient:
                     response_mime_type="application/json",
                     response_schema=response_schema,
                     temperature=temperature,
-                    max_output_tokens=4096,
+                    max_output_tokens=8192,
                 )
                 response = await asyncio.wait_for(
                     client.aio.models.generate_content(
@@ -106,10 +106,18 @@ class GeminiStructuredClient:
                 logger.warning("Gemini schema validation mismatch on attempt %d", attempt)
                 raise AgentExecutionError("Model output failed strict schema validation.") from exc
             except APIError as exc:
+                code = getattr(exc, "code", "unknown")
+                status_text = getattr(exc, "status", "ERROR")
                 last_error = AgentExecutionError(
-                    f"Gemini service rejected request (status {getattr(exc, 'code', 'unknown')})."
+                    f"Gemini service rejected request (status {code}: {status_text})."
                 )
-                logger.warning("Gemini API error on attempt %d/%d", attempt, max_attempts)
+                logger.warning(
+                    "Gemini API error (%s/%s) on attempt %d/%d",
+                    code,
+                    status_text,
+                    attempt,
+                    max_attempts,
+                )
                 if attempt >= max_attempts:
                     raise last_error from exc
             except AgentExecutionError:

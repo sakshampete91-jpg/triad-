@@ -1,12 +1,34 @@
 import { z } from 'zod';
 
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getDefaultEventDate(daysAhead = 14): string {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  const year = target.getFullYear();
+  const month = String(target.getMonth() + 1).padStart(2, '0');
+  const day = String(target.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export const eventBriefSchema = z.object({
   event_type: z
     .string()
     .trim()
     .min(2, 'Enter an event type (at least 2 characters).')
     .max(120, 'Event type must be 120 characters or fewer.'),
-  event_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Select a valid event date (YYYY-MM-DD).'),
+  event_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Select a valid event date (YYYY-MM-DD).')
+    .refine((val) => val >= getTodayIsoDate(), {
+      message: 'Event date cannot be in the past.',
+    }),
   total_budget_inr: z.coerce
     .number({ message: 'Enter a valid numeric budget in INR.' })
     .min(1000, 'Minimum budget is ₹1,000.')

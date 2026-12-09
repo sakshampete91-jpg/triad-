@@ -1,8 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Play, Square } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
-import { eventBriefSchema, type EventBriefFormValues } from '../../schemas/briefSchema';
+import {
+  eventBriefSchema,
+  getDefaultEventDate,
+  getTodayIsoDate,
+  type EventBriefFormValues,
+} from '../../schemas/briefSchema';
 import type { EventBriefInput } from '../../types/planning';
 
 interface EventBriefFormProps {
@@ -16,6 +21,8 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
   onSubmitBrief,
   onCancelRun,
 }) => {
+  const [optionalOpen, setOptionalOpen] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -24,7 +31,7 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
     resolver: zodResolver(eventBriefSchema) as Resolver<EventBriefFormValues>,
     defaultValues: {
       event_type: 'Annual Product Summit',
-      event_date: '2026-11-20',
+      event_date: getDefaultEventDate(14),
       total_budget_inr: 500000,
       guest_count: 150,
       duration_hours: 6,
@@ -33,6 +40,10 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
       venue_context: '',
     },
   });
+
+  const hasOptionalError = Boolean(
+    errors.duration_hours || errors.start_time || errors.timezone || errors.venue_context
+  );
 
   const handleValidSubmit = async (values: EventBriefFormValues) => {
     await onSubmitBrief({
@@ -98,6 +109,7 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
             <input
               id="event_date"
               type="date"
+              min={getTodayIsoDate()}
               aria-invalid={Boolean(errors.event_date)}
               aria-describedby={errors.event_date ? 'event_date_err' : undefined}
               disabled={isRunning}
@@ -162,7 +174,11 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
           </div>
         </div>
 
-        <details className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/60 p-3">
+        <details
+          open={optionalOpen || hasOptionalError}
+          onToggle={(e) => setOptionalOpen(e.currentTarget.open)}
+          className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/60 p-3"
+        >
           <summary className="triad-focus cursor-pointer text-xs font-semibold text-[#17243A]">
             Optional Parameters (Duration, Start Time, Timezone, Venue Context)
           </summary>
@@ -180,12 +196,14 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
                 min={1}
                 max={24}
                 step={0.5}
+                aria-invalid={Boolean(errors.duration_hours)}
+                aria-describedby={errors.duration_hours ? 'duration_hours_err' : undefined}
                 disabled={isRunning}
                 className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
                 {...register('duration_hours')}
               />
               {errors.duration_hours && (
-                <p role="alert" className="mt-1 text-xs text-red-700">
+                <p id="duration_hours_err" role="alert" className="mt-1 text-xs text-red-700">
                   {errors.duration_hours.message}
                 </p>
               )}
@@ -198,12 +216,14 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
               <input
                 id="start_time"
                 type="time"
+                aria-invalid={Boolean(errors.start_time)}
+                aria-describedby={errors.start_time ? 'start_time_err' : undefined}
                 disabled={isRunning}
                 className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
                 {...register('start_time')}
               />
               {errors.start_time && (
-                <p role="alert" className="mt-1 text-xs text-red-700">
+                <p id="start_time_err" role="alert" className="mt-1 text-xs text-red-700">
                   {errors.start_time.message}
                 </p>
               )}
@@ -215,6 +235,8 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
               </label>
               <select
                 id="timezone"
+                aria-invalid={Boolean(errors.timezone)}
+                aria-describedby={errors.timezone ? 'timezone_err' : undefined}
                 disabled={isRunning}
                 className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
                 {...register('timezone')}
@@ -225,6 +247,11 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
                 <option value="Europe/London">Europe/London</option>
                 <option value="Asia/Singapore">Asia/Singapore</option>
               </select>
+              {errors.timezone && (
+                <p id="timezone_err" role="alert" className="mt-1 text-xs text-red-700">
+                  {errors.timezone.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -238,12 +265,14 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
                 id="venue_context"
                 type="text"
                 placeholder="e.g., Indoor hotel ballroom"
+                aria-invalid={Boolean(errors.venue_context)}
+                aria-describedby={errors.venue_context ? 'venue_context_err' : undefined}
                 disabled={isRunning}
                 className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
                 {...register('venue_context')}
               />
               {errors.venue_context && (
-                <p role="alert" className="mt-1 text-xs text-red-700">
+                <p id="venue_context_err" role="alert" className="mt-1 text-xs text-red-700">
                   {errors.venue_context.message}
                 </p>
               )}

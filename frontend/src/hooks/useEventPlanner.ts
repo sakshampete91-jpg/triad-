@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { streamEventPlan } from '../services/planningApi';
 import type {
+  AgentCardStatus,
   AgentStatusState,
   ChecklistItem,
   EventBriefInput,
@@ -14,6 +15,23 @@ const INITIAL_AGENT_STATUS: AgentStatusState = {
   workhorse: { status: 'idle', summary: 'Awaiting Mastermind breakdown.' },
   devils_advocate: { status: 'idle', summary: 'Awaiting draft for quality audit.' },
 };
+
+function settleActiveAgents(
+  prev: AgentStatusState,
+  nextStatus: AgentCardStatus,
+  summary: string
+): AgentStatusState {
+  const settle = (entry: { status: AgentCardStatus; summary: string }) =>
+    entry.status === 'running' || entry.status === 'revising'
+      ? { status: nextStatus, summary }
+      : entry;
+
+  return {
+    mastermind: settle(prev.mastermind),
+    workhorse: settle(prev.workhorse),
+    devils_advocate: settle(prev.devils_advocate),
+  };
+}
 
 export function useEventPlanner() {
   const [executionState, setExecutionState] = useState<ExecutionState>('IDLE');
@@ -59,6 +77,7 @@ export function useEventPlanner() {
     }
 
     if (payload.event === 'run.failed') {
+      setAgentStatus((prev) => settleActiveAgents(prev, 'failed', payload.summary));
       setErrorMessage(payload.summary);
       setIsRunning(false);
     }
@@ -86,10 +105,12 @@ export function useEventPlanner() {
       } catch (err) {
         if (controller.signal.aborted) {
           setExecutionState('CANCELLED');
+          setAgentStatus((prev) => settleActiveAgents(prev, 'idle', 'Cancelled by user.'));
           setStatusFeed((prev) => [...prev, 'Planning cancelled by user.']);
         } else {
           const message = err instanceof Error ? err.message : 'Unable to complete event plan.';
           setExecutionState('FAILED');
+          setAgentStatus((prev) => settleActiveAgents(prev, 'failed', message));
           setErrorMessage(message);
         }
       } finally {

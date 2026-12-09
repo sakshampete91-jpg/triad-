@@ -7,6 +7,17 @@ const { default: AxeBuilder } = require(
   path.resolve(__dirname, '../../frontend/node_modules/@axe-core/playwright')
 ) as typeof import('../../frontend/node_modules/@axe-core/playwright');
 
+function getFutureDateIso(daysAhead = 14): string {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  const y = target.getFullYear();
+  const m = String(target.getMonth() + 1).padStart(2, '0');
+  const d = String(target.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const SAMPLE_EVENT_DATE = getFutureDateIso(14);
+
 function buildBasePlan(state: 'APPROVED' | 'NEEDS_ATTENTION', revisionCount: number) {
   return {
     run_id: `run-e2e-${state.toLowerCase()}`,
@@ -14,7 +25,7 @@ function buildBasePlan(state: 'APPROVED' | 'NEEDS_ATTENTION', revisionCount: num
     revision_count: revisionCount,
     brief: {
       event_type: 'Cloud Engineering Summit',
-      event_date: '2026-11-20',
+      event_date: SAMPLE_EVENT_DATE,
       total_budget_inr: 500000,
       guest_count: 150,
       duration_hours: 6,
@@ -235,7 +246,7 @@ test.describe('TRIAD End-to-End Journeys & Accessibility', () => {
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV' }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toContain('triad-schedule-2026-11-20.csv');
+    expect(download.suggestedFilename()).toContain(`triad-schedule-${SAMPLE_EVENT_DATE}.csv`);
 
     const accessibilityResults = await new AxeBuilder({ page }).analyze();
     expect(accessibilityResults.violations).toEqual([]);

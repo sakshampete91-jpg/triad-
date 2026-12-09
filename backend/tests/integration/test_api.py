@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from tests.agent.test_agents_and_orchestrator import ScriptedModelClient
 from tests.fixtures.sample_plans import (
+    default_future_event_date,
     make_approved_review,
     make_mastermind_plan,
     make_valid_workhorse_draft,
@@ -47,12 +48,13 @@ def test_synchronous_plan_endpoint_and_validation_error() -> None:
         ]
     )
     app = create_app(settings=_test_settings(), model_client=model_client)
+    future_date = default_future_event_date().isoformat()
     with TestClient(app) as http:
         bad = http.post(
             "/api/v1/plans",
             json={
                 "event_type": "",
-                "event_date": "2026-11-20",
+                "event_date": future_date,
                 "total_budget_inr": 500000,
                 "guest_count": 150,
             },
@@ -63,7 +65,7 @@ def test_synchronous_plan_endpoint_and_validation_error() -> None:
             "/api/v1/plans",
             json={
                 "event_type": "Annual Product Summit",
-                "event_date": "2026-11-20",
+                "event_date": future_date,
                 "total_budget_inr": 500000,
                 "guest_count": 150,
             },
@@ -83,12 +85,13 @@ def test_streaming_sse_endpoint_emits_real_events() -> None:
         ]
     )
     app = create_app(settings=_test_settings(), model_client=model_client)
+    future_date = default_future_event_date().isoformat()
     with TestClient(app) as http:
         res = http.post(
             "/api/v1/plans/stream",
             json={
                 "event_type": "Annual Product Summit",
-                "event_date": "2026-11-20",
+                "event_date": future_date,
                 "total_budget_inr": 500000,
                 "guest_count": 150,
             },
@@ -116,12 +119,13 @@ def test_streaming_sse_endpoint_emits_real_events() -> None:
 def test_plan_endpoint_maps_agent_failure_to_502() -> None:
     model_client = ScriptedModelClient([AgentExecutionError("Upstream malformed payload")])
     app = create_app(settings=_test_settings(), model_client=model_client)
+    future_date = default_future_event_date().isoformat()
     with TestClient(app) as http:
         res = http.post(
             "/api/v1/plans",
             json={
                 "event_type": "Summit",
-                "event_date": "2026-11-20",
+                "event_date": future_date,
                 "total_budget_inr": 100000,
                 "guest_count": 50,
             },

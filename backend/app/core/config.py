@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = Field(default="", repr=False)
     gemini_model: str = "gemini-3.6-flash"
-    gemini_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
+    gemini_timeout_seconds: float = Field(default=75.0, ge=5.0, le=180.0)
     gemini_max_retries: int = Field(default=1, ge=0, le=3)
 
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

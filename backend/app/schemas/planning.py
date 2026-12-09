@@ -1,9 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.security import sanitize_untrusted_text
 
@@ -62,90 +62,120 @@ class EventBriefRequest(BaseModel):
             raise ValueError(f"Unsupported IANA timezone: {value}") from exc
         return value
 
+    @model_validator(mode="after")
+    def validate_future_or_today_date(self) -> "EventBriefRequest":
+        today_in_tz = datetime.now(ZoneInfo(self.timezone)).date()
+        if self.event_date < today_in_tz:
+            raise ValueError(
+                f"Event date ({self.event_date.isoformat()}) cannot be in the past "
+                f"for timezone {self.timezone}."
+            )
+        return self
+
 
 # ---------------- Agent 1: Mastermind ----------------
+# Note: Keep JSON Schema simple for Gemini's guided-decoding FSM (avoid nested
+# minLength/maxLength/maxItems/pattern matchers in Field); enforce limits in Python validators.
 
 
 class MastermindTask(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    task_id: str = Field(min_length=2, max_length=24)
-    title: str = Field(min_length=2, max_length=120)
-    owner_role: str = Field(min_length=2, max_length=60)
-    depends_on: list[str] = Field(default_factory=list, max_length=10)
-    resources: list[str] = Field(default_factory=list, max_length=10)
+    task_id: str
+    title: str
+    owner_role: str
+    depends_on: list[str] = Field(default_factory=list)
+    resources: list[str] = Field(default_factory=list)
     stage: Literal["before_event", "event_day", "after_event"] = "before_event"
 
 
 class ResponsibilityAssignment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    role: str = Field(min_length=2, max_length=60)
-    responsibilities: list[str] = Field(min_length=1, max_length=8)
+    role: str
+    responsibilities: list[str]
 
 
 class MastermindPlan(BaseModel):
     """Structured strategic plan returned by Mastermind agent."""
 
-    model_config = ConfigDict(extra="forbid")
+    planning_objectives: list[str]
+    task_breakdown: list[MastermindTask]
+    responsibility_assignments: list[ResponsibilityAssignment]
+    dependencies: list[str] = Field(default_factory=list)
+    required_resources: list[str]
+    constraints: list[str]
+    initial_risk_considerations: list[str]
 
-    planning_objectives: list[str] = Field(min_length=2, max_length=8)
-    task_breakdown: list[MastermindTask] = Field(min_length=3, max_length=16)
-    responsibility_assignments: list[ResponsibilityAssignment] = Field(min_length=2, max_length=10)
-    dependencies: list[str] = Field(default_factory=list, max_length=12)
-    required_resources: list[str] = Field(min_length=2, max_length=16)
-    constraints: list[str] = Field(min_length=1, max_length=10)
-    initial_risk_considerations: list[str] = Field(min_length=1, max_length=10)
+    @field_validator("task_breakdown")
+    @classmethod
+    def check_tasks_non_empty(cls, value: list[MastermindTask]) -> list[MastermindTask]:
+        if len(value) < 2:
+            raise ValueError("Mastermind must produce at least 2 tasks.")
+        return value[:16]
 
 
 # ---------------- Agent 2: Workhorse ----------------
 
 
 class WorkhorseScheduleItem(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    item_id: str = Field(min_length=2, max_length=24)
-    activity: str = Field(min_length=2, max_length=120)
-    start_time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    end_time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    assigned_role: str = Field(min_length=2, max_length=60)
-    dependencies: list[str] = Field(default_factory=list, max_length=8)
-    resources: list[str] = Field(default_factory=list, max_length=8)
+    item_id: str
+    activity: str
+    start_time: str = Field(description="24-hour HH:MM start time")
+    end_time: str = Field(description="24-hour HH:MM end time")
+    assigned_role: str
+    dependencies: list[str] = Field(default_factory=list)
+    resources: list[str] = Field(default_factory=list)
     kind: Literal["setup", "core", "buffer", "cleanup"] = "core"
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def check_hhmm(cls, value: str) -> str:
+        parts = value.strip().split(":")
+        if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            raise ValueError(f"Invalid HH:MM time format: {value}")
+        hour, minute = int(parts[0]), int(parts[1])
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError(f"Out-of-range HH:MM time: {value}")
+        return f"{hour:02d}:{minute:02d}"
 
 
 class WorkhorseBudgetCategory(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    category: str = Field(min_length=2, max_length=80)
-    allocation_weight: float = Field(gt=0.0, le=1000.0)
-    reason: str = Field(min_length=4, max_length=200)
+    category: str
+    allocation_weight: float = Field(description="Positive relative budget weight (> 0)")
+    reason: str
     essential: bool = True
     is_contingency: bool = False
 
+    @field_validator("allocation_weight")
+    @classmethod
+    def check_positive_weight(cls, value: float) -> float:
+        if value <= 0 or value > 10000:
+            raise ValueError("allocation_weight must be > 0 and <= 10000.")
+        return value
+
 
 class WorkhorseChecklistItem(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    task_id: str = Field(min_length=2, max_length=24)
-    task: str = Field(min_length=3, max_length=120)
-    description: str = Field(min_length=4, max_length=240)
+    task_id: str
+    task: str
+    description: str
     priority: Literal["high", "medium", "low"] = "medium"
-    assigned_role: str = Field(min_length=2, max_length=60)
-    due_date: date
+    assigned_role: str
+    due_date: date = Field(description="YYYY-MM-DD date")
     stage: Literal["before_event", "event_day", "after_event"] = "before_event"
-    dependencies: list[str] = Field(default_factory=list, max_length=8)
+    dependencies: list[str] = Field(default_factory=list)
 
 
 class WorkhorseDraft(BaseModel):
     """Structured draft returned by Workhorse agent prior to deterministic enrichment."""
 
-    model_config = ConfigDict(extra="forbid")
+    schedule: list[WorkhorseScheduleItem]
+    budget_categories: list[WorkhorseBudgetCategory]
+    checklist: list[WorkhorseChecklistItem]
+    revision_notes: str | None = None
 
-    schedule: list[WorkhorseScheduleItem] = Field(min_length=3, max_length=20)
-    budget_categories: list[WorkhorseBudgetCategory] = Field(min_length=3, max_length=12)
-    checklist: list[WorkhorseChecklistItem] = Field(min_length=4, max_length=24)
-    revision_notes: str | None = Field(default=None, max_length=400)
+    @field_validator("schedule", "budget_categories", "checklist")
+    @classmethod
+    def check_non_empty_sections(cls, value: list[object]) -> list[object]:
+        if len(value) < 2:
+            raise ValueError("Workhorse section must contain at least 2 entries.")
+        return value[:24]
 
 
 # ---------------- Deterministic Outputs ----------------
@@ -233,25 +263,21 @@ class ValidationReport(BaseModel):
 
 
 class ReviewIssue(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    issue_id: str = Field(min_length=2, max_length=24)
+    issue_id: str
     area: Literal["schedule", "budget", "checklist", "operations"]
     severity: Literal["critical", "high", "medium", "low"]
-    affected_item: str = Field(min_length=2, max_length=120)
-    evidence: str = Field(min_length=4, max_length=280)
-    recommended_correction: str = Field(min_length=4, max_length=280)
+    affected_item: str
+    evidence: str
+    recommended_correction: str
 
 
 class DevilsAdvocateReview(BaseModel):
     """Independent structured audit produced by Devil's Advocate agent."""
 
-    model_config = ConfigDict(extra="forbid")
-
     review_status: Literal["approved", "revision_required"]
-    issues: list[ReviewIssue] = Field(default_factory=list, max_length=16)
-    correction_instructions: list[str] = Field(default_factory=list, max_length=12)
-    final_recommendation: str = Field(min_length=6, max_length=350)
+    issues: list[ReviewIssue] = Field(default_factory=list)
+    correction_instructions: list[str] = Field(default_factory=list)
+    final_recommendation: str
 
 
 # ---------------- Trace, SSE & API Responses ----------------
