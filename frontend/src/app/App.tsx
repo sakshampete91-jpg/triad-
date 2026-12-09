@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ExportBar } from '../components/common/ExportBar';
 import { Header } from '../components/layout/Header';
 import { AgentWorkflowPanel } from '../features/agent-workflow/AgentWorkflowPanel';
@@ -37,6 +37,29 @@ export const App: React.FC = () => {
   } = useEventPlanner();
 
   const [activeTab, setActiveTab] = useState<PlanTabId>('overview');
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + TABS.length) % TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextTab = TABS[nextIndex];
+      if (nextTab) {
+        setActiveTab(nextTab.id);
+        tabRefs.current[nextIndex]?.focus();
+      }
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#F6F7FB] text-[#182235]">
@@ -73,7 +96,7 @@ export const App: React.FC = () => {
             className="rounded-xl border border-dashed border-[#E5E8F0] bg-white p-8 text-center"
           >
             <h2 className="text-base font-semibold text-[#17243A]">No Event Plan Generated Yet</h2>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6B7280]">
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#4B5563]">
               Complete the four event brief fields above and click &ldquo;Build My Event Plan&rdquo;
               to launch Mastermind, Workhorse, and Devil&apos;s Advocate.
             </p>
@@ -95,18 +118,23 @@ export const App: React.FC = () => {
                 aria-label="Event plan sections"
                 className="flex flex-wrap gap-1.5"
               >
-                {TABS.map((tab) => {
+                {TABS.map((tab, idx) => {
                   const selected = activeTab === tab.id;
                   return (
                     <button
                       key={tab.id}
+                      ref={(el) => {
+                        tabRefs.current[idx] = el;
+                      }}
                       id={`tab-${tab.id}`}
                       role="tab"
                       type="button"
+                      tabIndex={selected ? 0 : -1}
                       aria-selected={selected}
                       aria-controls={`panel-${tab.id}`}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`triad-focus rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                      className={`triad-focus rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
                         selected
                           ? 'bg-[#4F5FEA] text-white'
                           : 'bg-[#F6F7FB] text-[#182235] hover:bg-[#ECEEFF]'
@@ -122,8 +150,9 @@ export const App: React.FC = () => {
             <div
               id={`panel-${activeTab}`}
               role="tabpanel"
+              tabIndex={0}
               aria-labelledby={`tab-${activeTab}`}
-              className="space-y-5"
+              className="triad-focus space-y-5 rounded-lg"
             >
               {activeTab === 'overview' && <OverviewPanel plan={plan} checklist={checklist} />}
               {activeTab === 'schedule' && (

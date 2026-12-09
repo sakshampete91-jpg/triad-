@@ -57,7 +57,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
             <ShieldAlert className="h-4 w-4 text-[#4F5FEA]" aria-hidden="true" />
             <span>Devil&apos;s Advocate Audit Findings ({review.issues.length})</span>
           </h4>
-          <span className="text-xs text-[#6B7280]">
+          <span className="text-xs text-[#4B5563]">
             Deterministic checks: {validation.critical_count} critical, {validation.warning_count}{' '}
             warning(s)
           </span>
@@ -83,7 +83,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
                   <span className="text-xs font-semibold text-[#17243A]">
                     {issue.affected_item}
                   </span>
-                  <span className="text-[11px] uppercase text-[#6B7280]">· {issue.area}</span>
+                  <span className="text-[11px] uppercase text-[#4B5563]">· {issue.area}</span>
                 </div>
                 <p className="mt-1 text-xs text-[#182235]">
                   <strong>Evidence:</strong> {issue.evidence}

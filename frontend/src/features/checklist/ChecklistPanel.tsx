@@ -26,7 +26,7 @@ export const ChecklistPanel: React.FC<ChecklistPanelProps> = ({ checklist, onTog
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/60 px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-[#17243A]">Actionable Checklist</h3>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#4B5563]">
             Track readiness across pre-event preparation, event-day execution, and post-event
             wrap-up.
           </p>
@@ -52,11 +52,11 @@ export const ChecklistPanel: React.FC<ChecklistPanelProps> = ({ checklist, onTog
                 <h4 id={`stage-${stage.key}`} className="text-sm font-semibold text-[#17243A]">
                   {stage.title}
                 </h4>
-                <span className="text-xs text-[#6B7280]">{stageItems.length} tasks</span>
+                <span className="text-xs text-[#4B5563]">{stageItems.length} tasks</span>
               </div>
 
               {stageItems.length === 0 ? (
-                <p className="text-xs text-[#6B7280]">No tasks assigned in this stage.</p>
+                <p className="text-xs text-[#4B5563]">No tasks assigned in this stage.</p>
               ) : (
                 <ul className="space-y-2.5">
                   {stageItems.map((item) => (
@@ -75,7 +75,7 @@ export const ChecklistPanel: React.FC<ChecklistPanelProps> = ({ checklist, onTog
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               className={`text-xs font-semibold ${
-                                item.completed ? 'text-[#6B7280] line-through' : 'text-[#17243A]'
+                                item.completed ? 'text-[#4B5563] line-through' : 'text-[#17243A]'
                               }`}
                             >
                               {item.task}
@@ -86,8 +86,8 @@ export const ChecklistPanel: React.FC<ChecklistPanelProps> = ({ checklist, onTog
                               {item.priority}
                             </span>
                           </div>
-                          <p className="mt-1 text-xs text-[#6B7280]">{item.description}</p>
-                          <p className="mt-1 text-[11px] text-[#4B5563]">
+                          <p className="mt-1 text-xs text-[#4B5563]">{item.description}</p>
+                          <p className="mt-1 text-[11px] text-[#374151]">
                             Owner: {item.assigned_role} · Due: {item.due_date}
                           </p>
                         </div>

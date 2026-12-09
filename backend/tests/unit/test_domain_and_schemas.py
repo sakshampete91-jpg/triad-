@@ -50,6 +50,13 @@ def test_brief_validation_and_injection_sanitization() -> None:
 
 
 def test_budget_largest_remainder_exact_paise_invariant() -> None:
+    with pytest.raises(ValueError):
+        allocate_largest_remainder(-1, [1.0])
+    with pytest.raises(ValueError):
+        allocate_largest_remainder(100, [])
+    with pytest.raises(ValueError):
+        allocate_largest_remainder(100, [0.0])
+
     # 1000.01 INR = 100001 paise split equally 3 ways -> 33334 + 33334 + 33333 = 100001
     paise = inr_to_paise(1000.01)
     assert paise == 100001

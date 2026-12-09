@@ -1,11 +1,8 @@
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from app.schemas.planning import (
-    ScheduleItem,
-    ValidationIssue,
-    WorkhorseScheduleItem,
-)
+from app.domain.graph import has_dependency_cycle
+from app.schemas.planning import ScheduleItem, ValidationIssue, WorkhorseScheduleItem
 
 
 def _parse_hhmm(value: str) -> time:
@@ -46,43 +43,11 @@ def build_schedule_items(
     return sorted(enriched, key=lambda s: (s.start_time, s.end_time, s.item_id))
 
 
-def _has_cycle(items: list[ScheduleItem]) -> bool:
-    adj = {item.item_id: item.dependencies for item in items}
-    visiting: set[str] = set()
-    visited: set[str] = set()
-
-    def dfs(node: str) -> bool:
-        if node in visiting:
-            return True
-        if node in visited:
-            return False
-        visiting.add(node)
-        for dep in adj.get(node, []):
-            if dep in adj and dfs(dep):
-                return True
-        visiting.remove(node)
-        visited.add(node)
-        return False
-
-    return any(dfs(item.item_id) for item in items)
-
-
-def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
-    """Deterministically validate timing, overlaps, dependencies, setup/cleanup, and buffers."""
+def _validate_item_timings_and_deps(
+    items: list[ScheduleItem],
+    by_id: dict[str, ScheduleItem],
+) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
-    by_id = {item.item_id: item for item in items}
-
-    if len(by_id) != len(items):
-        issues.append(
-            ValidationIssue(
-                code="DUPLICATE_SCHEDULE_ID",
-                severity="critical",
-                area="schedule",
-                affected_item="Schedule",
-                message="Duplicate schedule item identifiers detected.",
-            )
-        )
-
     for item in items:
         if item.duration_minutes <= 0:
             issues.append(
@@ -97,7 +62,6 @@ def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
                     ),
                 )
             )
-
         for dep_id in item.dependencies:
             dep = by_id.get(dep_id)
             if dep is None:
@@ -123,23 +87,13 @@ def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
                         ),
                     )
                 )
+    return issues
 
-    if _has_cycle(items):
-        issues.append(
-            ValidationIssue(
-                code="CIRCULAR_SCHEDULE_DEPENDENCY",
-                severity="critical",
-                area="schedule",
-                affected_item="Schedule dependencies",
-                message="Circular dependency detected in schedule items.",
-            )
-        )
 
-    # Check overlaps among chronological items
-    ordered = sorted(items, key=lambda s: (s.start_time, s.end_time))
+def _validate_overlaps(ordered: list[ScheduleItem]) -> list[ValidationIssue]:
+    issues: list[ValidationIssue] = []
     for i in range(len(ordered) - 1):
-        curr = ordered[i]
-        nxt = ordered[i + 1]
+        curr, nxt = ordered[i], ordered[i + 1]
         if (
             curr.duration_minutes > 0
             and nxt.duration_minutes > 0
@@ -157,8 +111,24 @@ def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
                     ),
                 )
             )
+    return issues
 
-    kinds = {item.kind for item in items}
+
+def _has_buffer_or_gap(ordered: list[ScheduleItem]) -> bool:
+    if any(item.kind == "buffer" for item in ordered):
+        return True
+    for i in range(len(ordered) - 1):
+        curr_end = _parse_hhmm(ordered[i].end_time)
+        nxt_start = _parse_hhmm(ordered[i + 1].start_time)
+        gap_mins = (nxt_start.hour * 60 + nxt_start.minute) - (curr_end.hour * 60 + curr_end.minute)
+        if gap_mins >= 10:
+            return True
+    return False
+
+
+def _validate_phase_coverage(ordered: list[ScheduleItem]) -> list[ValidationIssue]:
+    issues: list[ValidationIssue] = []
+    kinds = {item.kind for item in ordered}
     if "setup" not in kinds:
         issues.append(
             ValidationIssue(
@@ -185,30 +155,51 @@ def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
                 ),
             )
         )
-    if "buffer" not in kinds:
-        # Also detect natural gaps >= 10 minutes between consecutive blocks
-        has_gap_buffer = False
-        for i in range(len(ordered) - 1):
-            curr_end = _parse_hhmm(ordered[i].end_time)
-            nxt_start = _parse_hhmm(ordered[i + 1].start_time)
-            gap_mins = (nxt_start.hour * 60 + nxt_start.minute) - (
-                curr_end.hour * 60 + curr_end.minute
+    if not _has_buffer_or_gap(ordered):
+        issues.append(
+            ValidationIssue(
+                code="MISSING_BUFFER_PERIOD",
+                severity="warning",
+                area="schedule",
+                affected_item="Schedule transitions",
+                message=(
+                    "Schedule has no dedicated buffer block or transition gap "
+                    "(>=10 min) between activities."
+                ),
             )
-            if gap_mins >= 10:
-                has_gap_buffer = True
-                break
-        if not has_gap_buffer:
-            issues.append(
-                ValidationIssue(
-                    code="MISSING_BUFFER_PERIOD",
-                    severity="warning",
-                    area="schedule",
-                    affected_item="Schedule transitions",
-                    message=(
-                        "Schedule has no dedicated buffer block or transition gap "
-                        "(>=10 min) between activities."
-                    ),
-                )
-            )
+        )
+    return issues
 
+
+def validate_schedule(items: list[ScheduleItem]) -> list[ValidationIssue]:
+    """Deterministically validate timing, overlaps, dependencies, setup/cleanup, and buffers."""
+    issues: list[ValidationIssue] = []
+    by_id = {item.item_id: item for item in items}
+
+    if len(by_id) != len(items):
+        issues.append(
+            ValidationIssue(
+                code="DUPLICATE_SCHEDULE_ID",
+                severity="critical",
+                area="schedule",
+                affected_item="Schedule",
+                message="Duplicate schedule item identifiers detected.",
+            )
+        )
+
+    issues.extend(_validate_item_timings_and_deps(items, by_id))
+    if has_dependency_cycle({item.item_id: item.dependencies for item in items}):
+        issues.append(
+            ValidationIssue(
+                code="CIRCULAR_SCHEDULE_DEPENDENCY",
+                severity="critical",
+                area="schedule",
+                affected_item="Schedule dependencies",
+                message="Circular dependency detected in schedule items.",
+            )
+        )
+
+    ordered = sorted(items, key=lambda s: (s.start_time, s.end_time))
+    issues.extend(_validate_overlaps(ordered))
+    issues.extend(_validate_phase_coverage(ordered))
     return issues

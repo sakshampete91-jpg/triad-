@@ -55,6 +55,40 @@ class GeminiStructuredClient:
             self._client = genai.Client(api_key=self._settings.gemini_api_key.strip())
         return self._client
 
+    async def _invoke_once(
+        self,
+        *,
+        client: genai.Client,
+        system_instruction: str,
+        user_prompt: str,
+        response_schema: type[T],
+        temperature: float,
+        timeout_seconds: float,
+    ) -> T:
+        config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            response_mime_type="application/json",
+            response_schema=response_schema,
+            temperature=temperature,
+            max_output_tokens=8192,
+        )
+        response = await asyncio.wait_for(
+            client.aio.models.generate_content(
+                model=self._settings.gemini_model,
+                contents=user_prompt,
+                config=config,
+            ),
+            timeout=timeout_seconds,
+        )
+        parsed = getattr(response, "parsed", None)
+        if isinstance(parsed, response_schema):
+            return parsed
+
+        raw_text = (getattr(response, "text", None) or "").strip()
+        if not raw_text:
+            raise AgentExecutionError("Model returned an empty structured response.")
+        return response_schema.model_validate_json(raw_text)
+
     async def generate_structured(
         self,
         *,
@@ -64,53 +98,32 @@ class GeminiStructuredClient:
         temperature: float,
         timeout_seconds: float,
     ) -> T:
+        """Execute a schema-constrained Gemini generation call with bounded transient retry."""
         client = self._get_client()
         max_attempts = 1 + self._settings.gemini_max_retries
-        last_error: Exception | None = None
 
         for attempt in range(1, max_attempts + 1):
             try:
-                config = types.GenerateContentConfig(
+                return await self._invoke_once(
+                    client=client,
                     system_instruction=system_instruction,
-                    response_mime_type="application/json",
+                    user_prompt=user_prompt,
                     response_schema=response_schema,
                     temperature=temperature,
-                    max_output_tokens=8192,
+                    timeout_seconds=timeout_seconds,
                 )
-                response = await asyncio.wait_for(
-                    client.aio.models.generate_content(
-                        model=self._settings.gemini_model,
-                        contents=user_prompt,
-                        config=config,
-                    ),
-                    timeout=timeout_seconds,
-                )
-
-                parsed = getattr(response, "parsed", None)
-                if isinstance(parsed, response_schema):
-                    return parsed
-
-                raw_text = (getattr(response, "text", None) or "").strip()
-                if not raw_text:
-                    raise AgentExecutionError("Model returned an empty structured response.")
-
-                return response_schema.model_validate_json(raw_text)
             except TimeoutError as exc:
-                last_error = AgentTimeoutError(
-                    f"Agent model call exceeded {timeout_seconds:.1f}s timeout."
-                )
                 logger.warning("Gemini timeout on attempt %d/%d", attempt, max_attempts)
                 if attempt >= max_attempts:
-                    raise last_error from exc
+                    raise AgentTimeoutError(
+                        f"Agent model call exceeded {timeout_seconds:.1f}s timeout."
+                    ) from exc
             except ValidationError as exc:
                 logger.warning("Gemini schema validation mismatch on attempt %d", attempt)
                 raise AgentExecutionError("Model output failed strict schema validation.") from exc
             except APIError as exc:
                 code = getattr(exc, "code", "unknown")
                 status_text = getattr(exc, "status", "ERROR")
-                last_error = AgentExecutionError(
-                    f"Gemini service rejected request (status {code}: {status_text})."
-                )
                 logger.warning(
                     "Gemini API error (%s/%s) on attempt %d/%d",
                     code,
@@ -119,17 +132,18 @@ class GeminiStructuredClient:
                     max_attempts,
                 )
                 if attempt >= max_attempts:
-                    raise last_error from exc
+                    raise AgentExecutionError(
+                        f"Gemini service rejected request (status {code}: {status_text})."
+                    ) from exc
             except AgentExecutionError:
                 raise
             except Exception as exc:
-                last_error = AgentExecutionError(
-                    "Unexpected failure communicating with Gemini API."
-                )
                 logger.warning("Unexpected Gemini client exception on attempt %d", attempt)
                 if attempt >= max_attempts:
-                    raise last_error from exc
+                    raise AgentExecutionError(
+                        "Unexpected failure communicating with Gemini API."
+                    ) from exc
 
             await asyncio.sleep(0.4 * attempt)
 
-        raise last_error or AgentExecutionError("Agent call failed.")
+        raise AgentExecutionError("Agent call failed.")

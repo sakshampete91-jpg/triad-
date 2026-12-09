@@ -45,7 +45,7 @@ export const AgentWorkflowPanel: React.FC<AgentWorkflowPanelProps> = ({
         <h2 id="workflow-heading" className="text-base font-semibold text-[#17243A]">
           Three-Agent Execution Pipeline
         </h2>
-        <span className="text-xs text-[#6B7280]">
+        <span className="text-xs text-[#4B5563]">
           Bounded quality review · Max 2 revision cycles
         </span>
       </div>
@@ -65,7 +65,7 @@ export const AgentWorkflowPanel: React.FC<AgentWorkflowPanelProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-[#17243A]">{agent.title}</h3>
-                    <p className="text-[11px] text-[#6B7280]">{agent.role}</p>
+                    <p className="text-[11px] text-[#4B5563]">{agent.role}</p>
                   </div>
                 </div>
                 <StatusBadge status={agent.state.status} />

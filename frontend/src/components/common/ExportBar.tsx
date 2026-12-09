@@ -15,7 +15,7 @@ export const ExportBar: React.FC<ExportBarProps> = ({ plan, checklist }) => {
       aria-label="Export reviewed event plan"
       className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E8F0] pt-4"
     >
-      <p className="text-xs text-[#6B7280]">{plan.privacy_notice}</p>
+      <p className="text-xs text-[#4B5563]">{plan.privacy_notice}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <button

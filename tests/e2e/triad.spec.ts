@@ -240,6 +240,18 @@ test.describe('TRIAD End-to-End Journeys & Accessibility', () => {
     await page.getByRole('button', { name: /Build My Event Plan/i }).click();
 
     await expect(page.getByRole('heading', { name: 'Reviewed Event Plan' })).toBeVisible();
+
+    // Verify all 5 tabs via keyboard navigation and run Axe WCAG scan across every tab view
+    const tabNames = ['Overview', 'Schedule', 'Budget', 'Checklist', 'Review'] as const;
+    for (let i = 0; i < tabNames.length; i++) {
+      const a11yScan = await new AxeBuilder({ page }).analyze();
+      expect(a11yScan.violations).toEqual([]);
+      if (i < tabNames.length - 1) {
+        await page.getByRole('tab', { name: tabNames[i] }).focus();
+        await page.keyboard.press('ArrowRight');
+      }
+    }
+
     await page.getByRole('tab', { name: 'Schedule' }).click();
     await expect(page.getByText('Opening Keynote')).toBeVisible();
 
@@ -247,9 +259,6 @@ test.describe('TRIAD End-to-End Journeys & Accessibility', () => {
     await page.getByRole('button', { name: 'Export CSV' }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toContain(`triad-schedule-${SAMPLE_EVENT_DATE}.csv`);
-
-    const accessibilityResults = await new AxeBuilder({ page }).analyze();
-    expect(accessibilityResults.violations).toEqual([]);
   });
 
   test('2. Plan requiring revision transitions cleanly to Approved', async ({ page }) => {

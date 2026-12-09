@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Play, Square } from 'lucide-react';
 import React, { useState } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
+import { FormField } from '../../components/common/FormField';
 import {
   eventBriefSchema,
   getDefaultEventDate,
@@ -15,6 +16,11 @@ interface EventBriefFormProps {
   onSubmitBrief: (brief: EventBriefInput) => Promise<void>;
   onCancelRun: () => void;
 }
+
+const INPUT_CLASS =
+  'triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-2 text-sm text-[#182235] disabled:bg-[#F6F7FB]';
+const COMPACT_INPUT_CLASS =
+  'triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235] disabled:bg-[#F6F7FB]';
 
 export const EventBriefForm: React.FC<EventBriefFormProps> = ({
   isRunning,
@@ -67,7 +73,7 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
         <h2 id="brief-heading" className="text-base font-semibold text-[#17243A]">
           Event Brief
         </h2>
-        <p className="mt-0.5 text-xs text-[#6B7280]">
+        <p className="mt-0.5 text-xs text-[#4B5563]">
           Enter your four core event requirements. Mastermind, Workhorse, and Devil&apos;s Advocate
           will plan, calculate, and review your schedule, budget, and checklist.
         </p>
@@ -81,97 +87,79 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
         className="space-y-4"
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label htmlFor="event_type" className="mb-1 block text-xs font-semibold text-[#182235]">
-              Event Type <span className="text-red-700">*</span>
-            </label>
-            <input
-              id="event_type"
-              type="text"
-              placeholder="e.g., Tech Conference, Wedding Reception"
-              aria-invalid={Boolean(errors.event_type)}
-              aria-describedby={errors.event_type ? 'event_type_err' : undefined}
-              disabled={isRunning}
-              className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-2 text-sm text-[#182235] disabled:bg-[#F6F7FB]"
-              {...register('event_type')}
-            />
-            {errors.event_type && (
-              <p id="event_type_err" role="alert" className="mt-1 text-xs text-red-700">
-                {errors.event_type.message}
-              </p>
+          <FormField
+            id="event_type"
+            label="Event Type"
+            required
+            errorMessage={errors.event_type?.message}
+          >
+            {(a11yProps) => (
+              <input
+                {...a11yProps}
+                type="text"
+                placeholder="e.g., Tech Conference, Wedding Reception"
+                disabled={isRunning}
+                className={INPUT_CLASS}
+                {...register('event_type')}
+              />
             )}
-          </div>
+          </FormField>
 
-          <div>
-            <label htmlFor="event_date" className="mb-1 block text-xs font-semibold text-[#182235]">
-              Event Date <span className="text-red-700">*</span>
-            </label>
-            <input
-              id="event_date"
-              type="date"
-              min={getTodayIsoDate()}
-              aria-invalid={Boolean(errors.event_date)}
-              aria-describedby={errors.event_date ? 'event_date_err' : undefined}
-              disabled={isRunning}
-              className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-2 text-sm text-[#182235] disabled:bg-[#F6F7FB]"
-              {...register('event_date')}
-            />
-            {errors.event_date && (
-              <p id="event_date_err" role="alert" className="mt-1 text-xs text-red-700">
-                {errors.event_date.message}
-              </p>
+          <FormField
+            id="event_date"
+            label="Event Date"
+            required
+            errorMessage={errors.event_date?.message}
+          >
+            {(a11yProps) => (
+              <input
+                {...a11yProps}
+                type="date"
+                min={getTodayIsoDate()}
+                disabled={isRunning}
+                className={INPUT_CLASS}
+                {...register('event_date')}
+              />
             )}
-          </div>
+          </FormField>
 
-          <div>
-            <label
-              htmlFor="total_budget_inr"
-              className="mb-1 block text-xs font-semibold text-[#182235]"
-            >
-              Total Budget (INR) <span className="text-red-700">*</span>
-            </label>
-            <input
-              id="total_budget_inr"
-              type="number"
-              min={1000}
-              step={100}
-              aria-invalid={Boolean(errors.total_budget_inr)}
-              aria-describedby={errors.total_budget_inr ? 'total_budget_err' : undefined}
-              disabled={isRunning}
-              className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-2 text-sm text-[#182235] disabled:bg-[#F6F7FB]"
-              {...register('total_budget_inr')}
-            />
-            {errors.total_budget_inr && (
-              <p id="total_budget_err" role="alert" className="mt-1 text-xs text-red-700">
-                {errors.total_budget_inr.message}
-              </p>
+          <FormField
+            id="total_budget_inr"
+            label="Total Budget (INR)"
+            required
+            errorMessage={errors.total_budget_inr?.message}
+          >
+            {(a11yProps) => (
+              <input
+                {...a11yProps}
+                type="number"
+                min={1000}
+                step={100}
+                disabled={isRunning}
+                className={INPUT_CLASS}
+                {...register('total_budget_inr')}
+              />
             )}
-          </div>
+          </FormField>
 
-          <div>
-            <label
-              htmlFor="guest_count"
-              className="mb-1 block text-xs font-semibold text-[#182235]"
-            >
-              Number of Guests <span className="text-red-700">*</span>
-            </label>
-            <input
-              id="guest_count"
-              type="number"
-              min={1}
-              step={1}
-              aria-invalid={Boolean(errors.guest_count)}
-              aria-describedby={errors.guest_count ? 'guest_count_err' : undefined}
-              disabled={isRunning}
-              className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-2 text-sm text-[#182235] disabled:bg-[#F6F7FB]"
-              {...register('guest_count')}
-            />
-            {errors.guest_count && (
-              <p id="guest_count_err" role="alert" className="mt-1 text-xs text-red-700">
-                {errors.guest_count.message}
-              </p>
+          <FormField
+            id="guest_count"
+            label="Number of Guests"
+            required
+            errorMessage={errors.guest_count?.message}
+          >
+            {(a11yProps) => (
+              <input
+                {...a11yProps}
+                type="number"
+                min={1}
+                step={1}
+                disabled={isRunning}
+                className={INPUT_CLASS}
+                {...register('guest_count')}
+              />
             )}
-          </div>
+          </FormField>
         </div>
 
         <details
@@ -183,105 +171,79 @@ export const EventBriefForm: React.FC<EventBriefFormProps> = ({
             Optional Parameters (Duration, Start Time, Timezone, Venue Context)
           </summary>
           <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label
-                htmlFor="duration_hours"
-                className="mb-1 block text-xs font-medium text-[#182235]"
-              >
-                Duration (Hours)
-              </label>
-              <input
-                id="duration_hours"
-                type="number"
-                min={1}
-                max={24}
-                step={0.5}
-                aria-invalid={Boolean(errors.duration_hours)}
-                aria-describedby={errors.duration_hours ? 'duration_hours_err' : undefined}
-                disabled={isRunning}
-                className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
-                {...register('duration_hours')}
-              />
-              {errors.duration_hours && (
-                <p id="duration_hours_err" role="alert" className="mt-1 text-xs text-red-700">
-                  {errors.duration_hours.message}
-                </p>
+            <FormField
+              id="duration_hours"
+              label="Duration (Hours)"
+              errorMessage={errors.duration_hours?.message}
+            >
+              {(a11yProps) => (
+                <input
+                  {...a11yProps}
+                  type="number"
+                  min={1}
+                  max={24}
+                  step={0.5}
+                  disabled={isRunning}
+                  className={COMPACT_INPUT_CLASS}
+                  {...register('duration_hours')}
+                />
               )}
-            </div>
+            </FormField>
 
-            <div>
-              <label htmlFor="start_time" className="mb-1 block text-xs font-medium text-[#182235]">
-                Start Time (24h)
-              </label>
-              <input
-                id="start_time"
-                type="time"
-                aria-invalid={Boolean(errors.start_time)}
-                aria-describedby={errors.start_time ? 'start_time_err' : undefined}
-                disabled={isRunning}
-                className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
-                {...register('start_time')}
-              />
-              {errors.start_time && (
-                <p id="start_time_err" role="alert" className="mt-1 text-xs text-red-700">
-                  {errors.start_time.message}
-                </p>
+            <FormField
+              id="start_time"
+              label="Start Time (24h)"
+              errorMessage={errors.start_time?.message}
+            >
+              {(a11yProps) => (
+                <input
+                  {...a11yProps}
+                  type="time"
+                  disabled={isRunning}
+                  className={COMPACT_INPUT_CLASS}
+                  {...register('start_time')}
+                />
               )}
-            </div>
+            </FormField>
 
-            <div>
-              <label htmlFor="timezone" className="mb-1 block text-xs font-medium text-[#182235]">
-                Timezone
-              </label>
-              <select
-                id="timezone"
-                aria-invalid={Boolean(errors.timezone)}
-                aria-describedby={errors.timezone ? 'timezone_err' : undefined}
-                disabled={isRunning}
-                className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
-                {...register('timezone')}
-              >
-                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                <option value="UTC">UTC</option>
-                <option value="America/New_York">America/New_York</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="Asia/Singapore">Asia/Singapore</option>
-              </select>
-              {errors.timezone && (
-                <p id="timezone_err" role="alert" className="mt-1 text-xs text-red-700">
-                  {errors.timezone.message}
-                </p>
+            <FormField id="timezone" label="Timezone" errorMessage={errors.timezone?.message}>
+              {(a11yProps) => (
+                <select
+                  {...a11yProps}
+                  disabled={isRunning}
+                  className={COMPACT_INPUT_CLASS}
+                  {...register('timezone')}
+                >
+                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">America/New_York</option>
+                  <option value="Europe/London">Europe/London</option>
+                  <option value="Asia/Singapore">Asia/Singapore</option>
+                </select>
               )}
-            </div>
+            </FormField>
 
-            <div>
-              <label
-                htmlFor="venue_context"
-                className="mb-1 block text-xs font-medium text-[#182235]"
-              >
-                Venue Context
-              </label>
-              <input
-                id="venue_context"
-                type="text"
-                placeholder="e.g., Indoor hotel ballroom"
-                aria-invalid={Boolean(errors.venue_context)}
-                aria-describedby={errors.venue_context ? 'venue_context_err' : undefined}
-                disabled={isRunning}
-                className="triad-focus w-full rounded-lg border border-[#E5E8F0] bg-white px-3 py-1.5 text-sm text-[#182235]"
-                {...register('venue_context')}
-              />
-              {errors.venue_context && (
-                <p id="venue_context_err" role="alert" className="mt-1 text-xs text-red-700">
-                  {errors.venue_context.message}
-                </p>
+            <FormField
+              id="venue_context"
+              label="Venue Context"
+              errorMessage={errors.venue_context?.message}
+            >
+              {(a11yProps) => (
+                <input
+                  {...a11yProps}
+                  type="text"
+                  placeholder="e.g., Indoor hotel ballroom"
+                  disabled={isRunning}
+                  className={COMPACT_INPUT_CLASS}
+                  {...register('venue_context')}
+                />
               )}
-            </div>
+            </FormField>
           </div>
         </details>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E8F0] pt-4">
-          <p className="max-w-xl text-xs text-[#6B7280]">
+          <p className="max-w-xl text-xs text-[#4B5563]">
             Privacy notice: Event parameters are sent to the TRIAD backend and configured Gemini
             service to generate your plan. Do not enter personal guest details.
           </p>

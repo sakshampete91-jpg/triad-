@@ -1,7 +1,12 @@
 import json
+from pathlib import Path
 
 from app.core.config import Settings
-from app.infrastructure.gemini_client import AgentExecutionError
+from app.infrastructure.gemini_client import (
+    AgentConfigurationError,
+    AgentExecutionError,
+    AgentTimeoutError,
+)
 from app.main import create_app
 from fastapi.testclient import TestClient
 
@@ -131,3 +136,54 @@ def test_plan_endpoint_maps_agent_failure_to_502() -> None:
             },
         )
         assert res.status_code == 502
+
+
+def test_readiness_degraded_and_status_mappings(tmp_path: Path) -> None:
+    static_dir = tmp_path / "static"
+    assets_dir = static_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (static_dir / "index.html").write_text("<html><body>TRIAD</body></html>", encoding="utf-8")
+    (assets_dir / "app.js").write_text("console.log('triad');", encoding="utf-8")
+
+    prod_settings = Settings(
+        environment="production",
+        gemini_api_key="YOUR_GEMINI_API_KEY_HERE",
+        gemini_model="gemini-3.6-flash",
+    )
+    app_unconfigured = create_app(
+        settings=prod_settings,
+        model_client=ScriptedModelClient([AgentConfigurationError("Missing key")]),
+        static_dir=static_dir,
+    )
+    future_date = default_future_event_date().isoformat()
+    payload = {
+        "event_type": "Summit",
+        "event_date": future_date,
+        "total_budget_inr": 100000,
+        "guest_count": 50,
+    }
+    with TestClient(app_unconfigured) as http:
+        assert http.get("/api/v1/ready").status_code == 503
+        assert http.post("/api/v1/plans", json=payload).status_code == 503
+        assert http.get("/").text == "<html><body>TRIAD</body></html>"
+        assert "triad" in http.get("/assets/app.js").text
+        # Path outside static root falls back to index.html
+        assert http.get("/unknown/route").text == "<html><body>TRIAD</body></html>"
+
+    app_timeout = create_app(
+        settings=_test_settings(),
+        model_client=ScriptedModelClient([AgentTimeoutError("Timed out")]),
+    )
+    with TestClient(app_timeout) as http:
+        assert http.post("/api/v1/plans", json=payload).status_code == 504
+
+    app_busy = create_app(
+        settings=_test_settings(),
+        model_client=ScriptedModelClient([]),
+    )
+    app_busy.state.planning_service._semaphore._value = 0
+    with TestClient(app_busy) as http:
+        assert http.post("/api/v1/plans", json=payload).status_code == 429
+        stream_res = http.post("/api/v1/plans/stream", json=payload)
+        assert stream_res.status_code == 200
+        assert "run.failed" in stream_res.text

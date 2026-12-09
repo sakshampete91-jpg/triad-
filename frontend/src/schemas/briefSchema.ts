@@ -1,20 +1,20 @@
 import { z } from 'zod';
 
-export function getTodayIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+function formatLocalIsoDate(target: Date): string {
+  const year = target.getFullYear();
+  const month = String(target.getMonth() + 1).padStart(2, '0');
+  const day = String(target.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function getTodayIsoDate(): string {
+  return formatLocalIsoDate(new Date());
 }
 
 export function getDefaultEventDate(daysAhead = 14): string {
   const target = new Date();
   target.setDate(target.getDate() + daysAhead);
-  const year = target.getFullYear();
-  const month = String(target.getMonth() + 1).padStart(2, '0');
-  const day = String(target.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return formatLocalIsoDate(target);
 }
 
 export const eventBriefSchema = z.object({

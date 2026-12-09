@@ -12,6 +12,7 @@ from app.infrastructure.gemini_client import (
     GeminiStructuredClient,
 )
 from app.schemas.planning import MastermindPlan
+from google.genai.errors import APIError
 
 from tests.fixtures.sample_plans import make_mastermind_plan
 
@@ -118,4 +119,43 @@ async def test_gemini_client_handles_valid_empty_malformed_and_timeout(
             response_schema=MastermindPlan,
             temperature=0.1,
             timeout_seconds=0.05,
+        )
+
+    class ErrorModels:
+        def __init__(self, exc: Exception) -> None:
+            self._exc = exc
+
+        async def generate_content(self, **_kwargs: object) -> object:
+            raise self._exc
+
+    monkeypatch.setattr(
+        client,
+        "_client",
+        SimpleNamespace(
+            aio=SimpleNamespace(
+                models=ErrorModels(APIError(400, {"error": {"status": "INVALID_ARGUMENT"}}, None))
+            )
+        ),
+    )
+    with pytest.raises(AgentExecutionError, match="400"):
+        await client.generate_structured(
+            system_instruction="s",
+            user_prompt="u",
+            response_schema=MastermindPlan,
+            temperature=0.1,
+            timeout_seconds=2.0,
+        )
+
+    monkeypatch.setattr(
+        client,
+        "_client",
+        SimpleNamespace(aio=SimpleNamespace(models=ErrorModels(RuntimeError("network drop")))),
+    )
+    with pytest.raises(AgentExecutionError, match="Unexpected"):
+        await client.generate_structured(
+            system_instruction="s",
+            user_prompt="u",
+            response_schema=MastermindPlan,
+            temperature=0.1,
+            timeout_seconds=2.0,
         )

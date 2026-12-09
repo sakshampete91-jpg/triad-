@@ -15,39 +15,39 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({ plan, checklist })
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/50 p-4">
-          <p className="text-xs font-medium text-[#6B7280]">Event</p>
+          <p className="text-xs font-medium text-[#4B5563]">Event</p>
           <p className="mt-1 text-base font-bold text-[#17243A]">{plan.brief.event_type}</p>
-          <p className="mt-0.5 text-xs text-[#6B7280]">
+          <p className="mt-0.5 text-xs text-[#4B5563]">
             {plan.brief.event_date} · {plan.brief.timezone}
           </p>
         </div>
 
         <div className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/50 p-4">
-          <p className="text-xs font-medium text-[#6B7280]">Total Budget</p>
+          <p className="text-xs font-medium text-[#4B5563]">Total Budget</p>
           <p className="mt-1 text-base font-bold text-[#17243A]">
             {formatInr(plan.budget.total_budget_inr)}
           </p>
-          <p className="mt-0.5 text-xs text-[#6B7280]">
+          <p className="mt-0.5 text-xs text-[#4B5563]">
             {formatInr(plan.budget.cost_per_guest_inr)} per guest
           </p>
         </div>
 
         <div className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/50 p-4">
-          <p className="text-xs font-medium text-[#6B7280]">Guests &amp; Checklist</p>
+          <p className="text-xs font-medium text-[#4B5563]">Guests &amp; Checklist</p>
           <p className="mt-1 text-base font-bold text-[#17243A]">
             {plan.brief.guest_count.toLocaleString()} guests
           </p>
-          <p className="mt-0.5 text-xs text-[#6B7280]">
+          <p className="mt-0.5 text-xs text-[#4B5563]">
             {completedCount} of {checklist.length} tasks done
           </p>
         </div>
 
         <div className="rounded-lg border border-[#E5E8F0] bg-[#F6F7FB]/50 p-4">
-          <p className="text-xs font-medium text-[#6B7280]">Approval Status</p>
+          <p className="text-xs font-medium text-[#4B5563]">Approval Status</p>
           <div className="mt-1.5">
             <StatusBadge status={plan.state} />
           </div>
-          <p className="mt-1 text-xs text-[#6B7280]">Revisions run: {plan.revision_count} / 2</p>
+          <p className="mt-1 text-xs text-[#4B5563]">Revisions run: {plan.revision_count} / 2</p>
         </div>
       </div>
 
@@ -60,7 +60,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({ plan, checklist })
             ))}
           </ul>
 
-          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#6B7280]">
+          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
             Initial Risk Considerations
           </h4>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-[#182235]">
@@ -81,12 +81,12 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({ plan, checklist })
                 className="rounded-md border border-[#E5E8F0] bg-[#F6F7FB]/50 px-3 py-2"
               >
                 <p className="text-xs font-semibold text-[#17243A]">{assign.role}</p>
-                <p className="text-xs text-[#6B7280]">{assign.responsibilities.join(' · ')}</p>
+                <p className="text-xs text-[#4B5563]">{assign.responsibilities.join(' · ')}</p>
               </div>
             ))}
           </div>
 
-          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#6B7280]">
+          <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#4B5563]">
             Orchestration Trace
           </h4>
           <ol className="mt-1.5 space-y-1 text-xs text-[#182235]">
@@ -96,7 +96,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({ plan, checklist })
                   <strong>{trace.agent}</strong> (cycle {trace.cycle}): {trace.summary}
                 </span>
                 {trace.duration_ms !== null && (
-                  <span className="shrink-0 text-[#6B7280]">{trace.duration_ms}ms</span>
+                  <span className="shrink-0 text-[#4B5563]">{trace.duration_ms}ms</span>
                 )}
               </li>
             ))}

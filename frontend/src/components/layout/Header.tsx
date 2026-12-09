@@ -23,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({ executionState, revisionCycle })
                 AI Event Planning Command Center
               </span>
             </div>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-[#4B5563]">
               Three intelligent agents. One event plan. Fewer surprises.
             </p>
           </div>

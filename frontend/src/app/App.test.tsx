@@ -312,9 +312,162 @@ describe('TRIAD Frontend', () => {
     await user.click(firstCheckbox);
     expect(screen.getByText('1 / 3 Completed')).toBeInTheDocument();
 
-    // Review tab
-    await user.click(screen.getByRole('tab', { name: 'Review' }));
+    // Review tab via keyboard navigation (ArrowRight from Checklist -> Review, Home -> Overview, End -> Review)
+    const checklistTab = screen.getByRole('tab', { name: 'Checklist' });
+    checklistTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Review' })).toHaveFocus();
     expect(screen.getByText(/Approved by Devil’s Advocate/i)).toBeInTheDocument();
+
+    await user.keyboard('{Home}');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Review' })).toHaveFocus();
+
+    // Verify all 4 Export action buttons execute cleanly
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:triad-test');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await user.click(screen.getByRole('button', { name: 'Export JSON' }));
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Export ICS' }));
+    await user.click(screen.getByRole('button', { name: 'Print / Save PDF' }));
+    expect(createUrlSpy).toHaveBeenCalledTimes(3);
+    expect(revokeUrlSpy).toHaveBeenCalledTimes(3);
+    expect(printSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('auto-expands optional parameters with ARIA bindings on invalid duration', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByText(/Optional Parameters/i));
+    const durationInput = screen.getByLabelText(/Duration \(Hours\)/i);
+    await user.clear(durationInput);
+    await user.type(durationInput, '0');
+    await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
+
+    expect(await screen.findByText(/Duration must be at least 1 hour/i)).toBeInTheDocument();
+    expect(durationInput).toHaveAttribute('aria-invalid', 'true');
+    expect(durationInput).toHaveAttribute('aria-describedby', 'duration_hours_err');
+  });
+
+  it('cancels an active stream and settles running agent cards to Idle', async () => {
+    const user = userEvent.setup();
+    const encoder = new TextEncoder();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const signal = init?.signal;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `event: agent.started\ndata: ${JSON.stringify({
+                event: 'agent.started',
+                run_id: 'run-cancel',
+                state: 'PLANNING',
+                cycle: 0,
+                agent: 'mastermind',
+                summary: 'Mastermind planning...',
+                data: null,
+              })}\n\n`
+            )
+          );
+          signal?.addEventListener('abort', () => {
+            controller.error(new DOMException('Aborted', 'AbortError'));
+          });
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      );
+    });
+
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
+    expect(await screen.findByRole('button', { name: /Cancel Run/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Cancel Run/i }));
+
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
+  });
+
+  it('displays NEEDS_ATTENTION review issues and non-2xx HTTP error details cleanly', async () => {
+    const user = userEvent.setup();
+    const needsAttentionPlan = makeMockPlan({
+      state: 'NEEDS_ATTENTION',
+      revision_count: 2,
+      validation: {
+        passed: false,
+        critical_count: 1,
+        warning_count: 0,
+        issues: [
+          {
+            code: 'SCHEDULE_OVERLAP',
+            severity: 'critical',
+            area: 'schedule',
+            affected_item: 'SCH-1 & SCH-2',
+            message: 'Overlap persisted after 2 revisions.',
+          },
+        ],
+      },
+      review: {
+        review_status: 'revision_required',
+        issues: [
+          {
+            issue_id: 'DET-1',
+            area: 'schedule',
+            severity: 'critical',
+            affected_item: 'SCH-1 & SCH-2',
+            evidence: 'Overlap persisted after 2 revisions.',
+            recommended_correction: 'Adjust start times cleanly.',
+          },
+        ],
+        correction_instructions: ['Adjust start times cleanly.'],
+        final_recommendation: 'Manual organizer adjustment required before execution.',
+      },
+    });
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        makeSseResponse([
+          {
+            event: 'revision.started',
+            run_id: needsAttentionPlan.run_id,
+            state: 'REVISION_REQUIRED',
+            cycle: 1,
+            agent: 'workhorse',
+            summary: 'Revising draft.',
+            data: null,
+          },
+          {
+            event: 'plan.completed',
+            run_id: needsAttentionPlan.run_id,
+            state: 'NEEDS_ATTENTION',
+            cycle: 2,
+            agent: null,
+            summary: 'Needs attention.',
+            data: needsAttentionPlan,
+          },
+        ])
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: 'Server capacity reached.' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
+    const attentionBadges = await screen.findAllByText('Needs Attention');
+    expect(attentionBadges).toHaveLength(2);
+    await user.click(screen.getByRole('tab', { name: 'Review' }));
+    expect(screen.getByText(/Unresolved Review Issues/i)).toBeInTheDocument();
+    expect(screen.getByText(/Adjust start times cleanly/i)).toBeInTheDocument();
+
+    // Second submission triggers HTTP 429 error path
+    await user.click(screen.getByRole('button', { name: /Build My Event Plan/i }));
+    expect(await screen.findByText(/Server capacity reached/i)).toBeInTheDocument();
   });
 
   it('surfaces stream interruption errors safely', async () => {

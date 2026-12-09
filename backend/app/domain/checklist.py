@@ -1,10 +1,7 @@
 from datetime import date
 
-from app.schemas.planning import (
-    ChecklistItem,
-    ValidationIssue,
-    WorkhorseChecklistItem,
-)
+from app.domain.graph import has_dependency_cycle
+from app.schemas.planning import ChecklistItem, ValidationIssue, WorkhorseChecklistItem
 
 
 def build_checklist_items(draft_items: list[WorkhorseChecklistItem]) -> list[ChecklistItem]:
@@ -27,25 +24,65 @@ def build_checklist_items(draft_items: list[WorkhorseChecklistItem]) -> list[Che
     return sorted(items, key=lambda c: (stage_order[c.stage], c.due_date, c.task_id))
 
 
-def _has_checklist_cycle(items: list[ChecklistItem]) -> bool:
-    adj = {item.task_id: item.dependencies for item in items}
-    visiting: set[str] = set()
-    visited: set[str] = set()
+def _validate_stage_due_date(item: ChecklistItem, event_date: date) -> ValidationIssue | None:
+    if item.stage == "before_event" and item.due_date > event_date:
+        return ValidationIssue(
+            code="CHECKLIST_DUE_AFTER_EVENT",
+            severity="critical",
+            area="checklist",
+            affected_item=f"{item.task_id} ({item.task})",
+            message=f"'before_event' task due date {item.due_date} is after {event_date}.",
+        )
+    if item.stage == "event_day" and item.due_date != event_date:
+        return ValidationIssue(
+            code="CHECKLIST_EVENT_DAY_DATE_MISMATCH",
+            severity="critical",
+            area="checklist",
+            affected_item=f"{item.task_id} ({item.task})",
+            message=f"'event_day' task due date {item.due_date} must equal {event_date}.",
+        )
+    if item.stage == "after_event" and item.due_date < event_date:
+        return ValidationIssue(
+            code="CHECKLIST_AFTER_EVENT_DATE_MISMATCH",
+            severity="critical",
+            area="checklist",
+            affected_item=f"{item.task_id} ({item.task})",
+            message=f"'after_event' due date {item.due_date} cannot precede {event_date}.",
+        )
+    return None
 
-    def dfs(node: str) -> bool:
-        if node in visiting:
-            return True
-        if node in visited:
-            return False
-        visiting.add(node)
-        for dep in adj.get(node, []):
-            if dep in adj and dfs(dep):
-                return True
-        visiting.remove(node)
-        visited.add(node)
-        return False
 
-    return any(dfs(item.task_id) for item in items)
+def _validate_item_dependencies(
+    item: ChecklistItem,
+    by_id: dict[str, ChecklistItem],
+) -> list[ValidationIssue]:
+    issues: list[ValidationIssue] = []
+    for dep_id in item.dependencies:
+        dep = by_id.get(dep_id)
+        if dep is None:
+            issues.append(
+                ValidationIssue(
+                    code="MISSING_CHECKLIST_DEPENDENCY",
+                    severity="critical",
+                    area="checklist",
+                    affected_item=f"{item.task_id} ({item.task})",
+                    message=f"Depends on missing checklist task '{dep_id}'.",
+                )
+            )
+        elif dep.due_date > item.due_date:
+            issues.append(
+                ValidationIssue(
+                    code="CHECKLIST_DEPENDENCY_DUE_ORDER",
+                    severity="critical",
+                    area="checklist",
+                    affected_item=f"{item.task_id} ({item.task})",
+                    message=(
+                        f"Due date {item.due_date} precedes dependency "
+                        f"'{dep_id}' due date {dep.due_date}."
+                    ),
+                )
+            )
+    return issues
 
 
 def validate_checklist(items: list[ChecklistItem], event_date: date) -> list[ValidationIssue]:
@@ -65,68 +102,12 @@ def validate_checklist(items: list[ChecklistItem], event_date: date) -> list[Val
         )
 
     for item in items:
-        if item.stage == "before_event" and item.due_date > event_date:
-            issues.append(
-                ValidationIssue(
-                    code="CHECKLIST_DUE_AFTER_EVENT",
-                    severity="critical",
-                    area="checklist",
-                    affected_item=f"{item.task_id} ({item.task})",
-                    message=(
-                        f"'before_event' task due date {item.due_date} is after {event_date}."
-                    ),
-                )
-            )
-        elif item.stage == "event_day" and item.due_date != event_date:
-            issues.append(
-                ValidationIssue(
-                    code="CHECKLIST_EVENT_DAY_DATE_MISMATCH",
-                    severity="critical",
-                    area="checklist",
-                    affected_item=f"{item.task_id} ({item.task})",
-                    message=(f"'event_day' task due date {item.due_date} must equal {event_date}."),
-                )
-            )
-        elif item.stage == "after_event" and item.due_date < event_date:
-            issues.append(
-                ValidationIssue(
-                    code="CHECKLIST_AFTER_EVENT_DATE_MISMATCH",
-                    severity="critical",
-                    area="checklist",
-                    affected_item=f"{item.task_id} ({item.task})",
-                    message=(
-                        f"'after_event' due date {item.due_date} cannot precede {event_date}."
-                    ),
-                )
-            )
+        date_issue = _validate_stage_due_date(item, event_date)
+        if date_issue is not None:
+            issues.append(date_issue)
+        issues.extend(_validate_item_dependencies(item, by_id))
 
-        for dep_id in item.dependencies:
-            dep = by_id.get(dep_id)
-            if dep is None:
-                issues.append(
-                    ValidationIssue(
-                        code="MISSING_CHECKLIST_DEPENDENCY",
-                        severity="critical",
-                        area="checklist",
-                        affected_item=f"{item.task_id} ({item.task})",
-                        message=f"Depends on missing checklist task '{dep_id}'.",
-                    )
-                )
-            elif dep.due_date > item.due_date:
-                issues.append(
-                    ValidationIssue(
-                        code="CHECKLIST_DEPENDENCY_DUE_ORDER",
-                        severity="critical",
-                        area="checklist",
-                        affected_item=f"{item.task_id} ({item.task})",
-                        message=(
-                            f"Due date {item.due_date} precedes dependency "
-                            f"'{dep_id}' due date {dep.due_date}."
-                        ),
-                    )
-                )
-
-    if _has_checklist_cycle(items):
+    if has_dependency_cycle({item.task_id: item.dependencies for item in items}):
         issues.append(
             ValidationIssue(
                 code="CIRCULAR_CHECKLIST_DEPENDENCY",
