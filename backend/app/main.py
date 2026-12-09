@@ -1,16 +1,26 @@
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app.api.v1.router import router as api_v1_router
+from app.api.v1.router import (
+    get_planning_service,
+    health_check,
+    readiness_check,
+)
+from app.api.v1.router import (
+    router as api_v1_router,
+)
 from app.core.config import Settings, get_settings
-from app.core.logging import configure_logging
+from app.core.logging import configure_logging, get_logger
 from app.infrastructure.gemini_client import StructuredModelClient
 from app.services.planning_service import PlanningService
+
+logger = get_logger(__name__)
 
 
 def create_app(
@@ -29,6 +39,12 @@ def create_app(
         description="Three-agent AI Event Planning Command Center API.",
     )
     app.state.planning_service = PlanningService(cfg, model_client=model_client)
+    logger.info(
+        "TRIAD backend starting (env=%s, version=%s, model=%s)",
+        cfg.environment,
+        cfg.app_version,
+        cfg.gemini_model,
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -39,10 +55,21 @@ def create_app(
     )
 
     @app.middleware("http")
-    async def add_security_headers(
+    async def enforce_request_size_and_security_headers(
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
+        content_length = request.headers.get("content-length")
+        if (
+            content_length
+            and content_length.isdigit()
+            and int(content_length) > cfg.max_request_bytes
+        ):
+            return JSONResponse(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                content={"detail": "Request payload exceeds allowed size limit."},
+            )
+
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -59,6 +86,21 @@ def create_app(
                 "object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none';",
             )
         return response
+
+    @app.get("/healthz", tags=["health"])
+    async def root_healthz(
+        settings_dep: Annotated[Settings, Depends(get_settings)],
+    ) -> dict[str, str]:
+        """Container liveness probe endpoint."""
+        return await health_check(settings=settings_dep)
+
+    @app.get("/readyz", tags=["health"])
+    async def root_readyz(
+        settings_dep: Annotated[Settings, Depends(get_settings)],
+        service_dep: Annotated[PlanningService, Depends(get_planning_service)],
+    ) -> JSONResponse:
+        """Container readiness probe endpoint."""
+        return await readiness_check(settings=settings_dep, service=service_dep)
 
     app.include_router(api_v1_router)
 

@@ -26,11 +26,18 @@ class Settings(BaseSettings):
     gemini_max_retries: int = Field(default=1, ge=0, le=3)
 
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    max_request_bytes: int = Field(default=32768, ge=1024, le=1_048_576)
     max_concurrent_runs: int = Field(default=4, ge=1, le=32)
     max_revision_cycles: int = Field(default=2, ge=0, le=2)
     log_level: str = "INFO"
 
     def cors_origins_list(self) -> list[str]:
+        if (
+            self.environment == "production"
+            and self.allowed_origins == "http://localhost:5173,http://127.0.0.1:5173"
+        ):
+            # Single-container Cloud Run serves UI and API on one origin.
+            return []
         return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
 
     def has_gemini_key(self) -> bool:

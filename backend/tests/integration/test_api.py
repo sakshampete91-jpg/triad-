@@ -37,11 +37,23 @@ def test_health_and_readiness_and_security_headers() -> None:
         assert res_health.headers["X-Content-Type-Options"] == "nosniff"
         assert res_health.headers["X-Frame-Options"] == "DENY"
 
+        res_healthz = http.get("/healthz")
+        assert res_healthz.status_code == 200
+        assert res_healthz.json()["status"] == "ok"
+
         res_ready = http.get("/api/v1/ready")
         assert res_ready.status_code == 200
+        assert http.get("/readyz").status_code == 200
         body = res_ready.json()
         assert body["status"] == "ready"
         assert "test-placeholder-never-used-real" not in res_ready.text
+
+        oversized = http.post(
+            "/api/v1/plans",
+            content="x" * 40000,
+            headers={"Content-Type": "application/json"},
+        )
+        assert oversized.status_code == 413
 
 
 def test_synchronous_plan_endpoint_and_validation_error() -> None:
@@ -150,6 +162,7 @@ def test_readiness_degraded_and_status_mappings(tmp_path: Path) -> None:
         gemini_api_key="YOUR_GEMINI_API_KEY_HERE",
         gemini_model="gemini-3.6-flash",
     )
+    assert prod_settings.cors_origins_list() == []
     app_unconfigured = create_app(
         settings=prod_settings,
         model_client=ScriptedModelClient([AgentConfigurationError("Missing key")]),
@@ -164,6 +177,8 @@ def test_readiness_degraded_and_status_mappings(tmp_path: Path) -> None:
     }
     with TestClient(app_unconfigured) as http:
         assert http.get("/api/v1/ready").status_code == 503
+        assert http.get("/readyz").status_code == 503
+        assert http.get("/healthz").status_code == 200
         assert http.post("/api/v1/plans", json=payload).status_code == 503
         assert http.get("/").text == "<html><body>TRIAD</body></html>"
         assert "triad" in http.get("/assets/app.js").text
